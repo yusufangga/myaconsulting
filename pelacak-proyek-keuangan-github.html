@@ -2,6 +2,7 @@
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pelacak Proyek &amp; Keuangan</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d4e89"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef1f4;--pn:#fff;--ink:#16222e;--mu:#5d6b78;--ln:#d9dfe5;--br:#1d4e89;--bl:#e6eef8;--in:#0b7a5a;--out:#b3261e;--tg:#a15c00;--sel:#dbe7f5;
@@ -85,6 +86,7 @@ table.rt tr.hl{background:#fff3cd;color:#3b2f00}
 #modal .ov{align-items:flex-end;padding:0}.dlg{width:100%;border-radius:16px 16px 0 0;max-height:92vh}
 #toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}}
 .rf{margin-top:18px;padding-top:8px;border-top:1px solid var(--ln);color:var(--mu);font-size:12px}
+.tb.dc{display:inline-flex;align-items:center;background:var(--bl);border:1px solid var(--ln);border-radius:8px;padding:8px 26px 8px 10px;max-width:100%}.tb.dc .dn{word-break:break-all;font-size:13px}.chip{padding:3px 10px;font-size:12px;margin:2px;border-radius:14px;background:var(--bl)}
 @media print{nav,.noprint,#toast{display:none!important}.app{display:block}main{padding:0}body{background:#fff;color:#000}.tw,dl,.k{border-color:#999}table{white-space:normal}th{position:static}}
 </style>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -118,11 +120,16 @@ const idbTx=async(m,f)=>{const d=await idb();return new Promise((ok,no)=>{const 
 const phPut=(i,v)=>idbTx('readwrite',s=>s.put(v,i)),phGet=i=>idbTx('readonly',s=>s.get(i)),phDel=i=>idbTx('readwrite',s=>s.delete(i));
 const delPh1=i=>{delete PC[i];phDel(i).catch(()=>{})},delPh=r=>(r.fotos||[]).forEach(delPh1);
 function shrink(file){return new Promise((ok,no)=>{const rd=new FileReader();rd.onerror=()=>no(rd.error);rd.onload=()=>{const im=new Image();im.onerror=()=>no(new Error('gambar'));im.onload=()=>{const sc=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.72))};im.src=rd.result};rd.readAsDataURL(file)})}
-const thumbs=(r,lg)=>(r.fotos||[]).map(i=>`<img class="th${lg?' lg':''}" data-ph="${esc(i)}" data-act="view" data-id="${esc(i)}" alt="Foto bukti penagihan">`).join('');
-const photoBox=()=>`<div class="ph"><span class="sub">Foto bukti (maks. 6)</span><div class="bar-top"><button type="button" data-act="pcam">Ambil foto</button><button type="button" data-act="pupl">Unggah foto</button></div><div id="thumbs"></div><input type="file" id="pc" accept="image/*" capture="environment" hidden><input type="file" id="pu" accept="image/*" multiple hidden></div>`;
-function thumbsForm(){const t=$('#thumbs');if(!t)return;t.innerHTML=pf.map(i=>`<span class="tb"><img data-ph="${esc(i)}" alt="Foto"><button type="button" data-act="rmph" data-id="${esc(i)}" aria-label="Hapus foto">×</button></span>`).join('');hydrate()}
-async function addPh(fs){for(const f of fs){if(pf.length>=6){toast('Maksimal 6 foto per catatan.');break}try{const d=await shrink(f),i='ph'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);await phPut(i,d);PC[i]=d;pf.push(i);pfNew.push(i);thumbsForm()}catch(e){toast('Foto tidak dapat diproses atau disimpan di browser ini.')}}}
-function rmPh(i){pf=pf.filter(x=>x!==i);if(pfNew.includes(i)){pfNew=pfNew.filter(x=>x!==i);delPh1(i)}thumbsForm()}
+const thumbs=(r,lg)=>(r.fotos||[]).filter(i=>!(r.fm&&r.fm[i])).map(i=>`<img class="th${lg?' lg':''}" data-ph="${esc(i)}" data-act="view" data-id="${esc(i)}" alt="Foto bukti penagihan">`).join('');
+const lampHtml=r=>thumbs(r)+(r.fotos||[]).filter(i=>r.fm&&r.fm[i]).map(i=>`<button type="button" class="chip" data-act="doc" data-id="${esc(i)}" data-n="${esc(r.fm[i].n)}">📄 ${esc(r.fm[i].n)}</button>`).join(' ')||'–';
+const DOCX='image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv';let pfm={};
+const photoBox=k=>`<div class="ph"><span class="sub">${k==='tugas'?'Lampiran foto / dokumen (maks. 6; dokumen maks. 3 MB)':'Foto bukti (maks. 6)'}</span><div class="bar-top"><button type="button" data-act="pcam">Ambil foto</button><button type="button" data-act="pupl">${k==='tugas'?'Unggah foto / dokumen':'Unggah foto'}</button></div><div id="thumbs"></div><input type="file" id="pc" accept="image/*" capture="environment" hidden><input type="file" id="pu" accept="${k==='tugas'?DOCX:'image/*'}" multiple hidden></div>`;
+function thumbsForm(){const t=$('#thumbs');if(!t)return;t.innerHTML=pf.map(i=>pfm[i]?`<span class="tb dc"><span class="dn">📄 ${esc(pfm[i].n)}</span><button type="button" data-act="rmph" data-id="${esc(i)}" aria-label="Hapus lampiran">×</button></span>`:`<span class="tb"><img data-ph="${esc(i)}" alt="Foto"><button type="button" data-act="rmph" data-id="${esc(i)}" aria-label="Hapus foto">×</button></span>`).join('');hydrate()}
+async function addPh(fs){for(const f of fs){if(pf.length>=6){toast('Maksimal 6 lampiran per catatan.');break}
+try{const img=(f.type||'').startsWith('image/'),i='ph'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);let d;
+if(img)d=await shrink(f);else{if(f.size>3145728){toast('Dokumen “'+f.name+'” melebihi 3 MB.');continue}d=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});pfm[i]={n:f.name,t:f.type||'application/octet-stream'}}
+await phPut(i,d);PC[i]=d;pf.push(i);pfNew.push(i);thumbsForm()}catch(e){toast('Lampiran tidak dapat diproses atau disimpan di browser ini.')}}}
+function rmPh(i){pf=pf.filter(x=>x!==i);delete pfm[i];if(pfNew.includes(i)){pfNew=pfNew.filter(x=>x!==i);delPh1(i)}thumbsForm()}
 function viewPh(i){showM(`<img data-ph="${esc(i)}" alt="Foto" style="width:100%;border-radius:6px"><div class="ft"><button data-act="close">Tutup</button></div>`);hydrate()}
 async function hydrate(){for(const el of document.querySelectorAll('img[data-ph]')){const i=el.dataset.ph;if(!PC[i]){try{PC[i]=await phGet(i)}catch(e){}}if(!PC[i]&&ghOn())PC[i]=await ghPhoto(i);if(PC[i])el.src=PC[i]}}
 /* sinkron cloud */
@@ -187,7 +194,7 @@ const nm=(k,id)=>{const r=S[k].find(x=>x.id===id);return r?r.nama:'(dihapus)'};
 const E={
 proj:{n:'Proyek',pre:'P',req:['nama','kontrak'],f:[['nama','Nama proyek','t'],['klien','Klien','t'],['mulai','Mulai','d'],['target','Target selesai','d'],['kontrak','Nilai kontrak','n']],
 cl:['Progres','Status','Uang masuk','Uang keluar','Sisa tagihan','Laba kas'],c:r=>{const m=pj(r);return[bar(m.prog),badge(m.st),rp(m.masuk),rp(m.keluar),neg(m.sisa),neg(m.laba)]}},
-tugas:{n:'Tugas',req:['pid','nama'],f:[['pid','Proyek','s:proj'],['nama','Tugas / milestone','t'],['dl','Deadline','d'],['st','Status','o:Belum Mulai|Sedang Dikerjakan|Selesai'],['pr','Progres','p'],['cat','Catatan','t']],cl:[],c:()=>[]},
+tugas:{n:'Tugas',req:['pid','nama'],f:[['pid','Proyek','s:proj'],['nama','Tugas / milestone','t'],['dl','Deadline','d'],['st','Status','o:Belum Mulai|Sedang Dikerjakan|Selesai'],['pr','Progres','p'],['cat','Catatan','t']],cl:['Lampiran'],c:r=>[lampHtml(r)]},
 trx:{n:'Transaksi',req:['tgl','pid','jenis','jml'],sort:'tgl',f:[['tgl','Tanggal','d'],['pid','Proyek','s:proj'],['jenis','Jenis','o:Masuk|Keluar'],['kat','Kategori','o:'+KAT],['ket','Keterangan','t'],['jml','Jumlah','n']],cl:[],c:()=>[],
 foot:R=>`Masuk ${rp(sum(R.filter(r=>r.jenis==='Masuk'),r=>r.jml))} · Keluar ${rp(sum(R.filter(r=>r.jenis==='Keluar'),r=>r.jml))}`},
 piu:{n:'Piutang',pre:'PT',req:['nama','nilai'],f:[['nama','Nama debitur','t'],['ket','Asal piutang','t'],['tgl','Tanggal piutang','d'],['jt','Jatuh tempo','d'],['nilai','Nilai piutang','n'],['min','Bersedia terima minimal (kosong = penuh)','n'],['pengacara','Pengurus penagihan (pengacara / pihak ketiga)','t'],['cat','Catatan','t']],
@@ -210,14 +217,14 @@ return`<h2>${e.n}</h2><div class="bar-top noprint"><button class="p" data-act="a
 <div class="tw cards">${rows.length?`<table class="rt"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`:`<div class="em">Belum ada data. Klik “+ Tambah” untuk mulai.</div>`}</div>`}
 
 /* form */
-function openForm(k,id){const e=E[k],r=id?S[k].find(x=>x.id===id)||{}:{};pf=[...(r.fotos||[])];pfOrig=pf.slice();pfNew=[];
+function openForm(k,id){const e=E[k],r=id?S[k].find(x=>x.id===id)||{}:{};pf=[...(r.fotos||[])];pfOrig=pf.slice();pfNew=[];pfm=Object.assign({},r.fm||{});
 for(const f of e.f)if(f[2][0]==='s'&&!S[f[2].slice(2)].length){toast('Tambahkan '+E[f[2].slice(2)].n.toLowerCase()+' terlebih dahulu.');return}
 const fs=e.f.map(([key,lab,ty])=>{let v=r[key];if(v==null)v=ty==='p'?0:'';let inp;
 if(ty[0]==='s'){const o=S[ty.slice(2)],cur=v||flt[k]||'';inp=`<select name="${key}">${o.map(x=>`<option value="${esc(x.id)}"${x.id===cur?' selected':''}>${esc(x.id+' – '+x.nama)}</option>`).join('')}</select>`}
 else if(ty[0]==='o'){inp=`<select name="${key}">${ty.slice(2).split('|').map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')}</select>`}
 else inp=`<input name="${key}" type="${{t:'text',d:'date',n:'number',p:'number'}[ty]}" value="${esc(v)}"${ty==='n'||ty==='p'?' min="0" step="any"':''}${ty==='p'?' max="100"':''}>`;
 return`<label>${esc(lab)}${e.req.includes(key)?' *':''}${inp}</label>`}).join('');
-showM(`<form id="f" data-k="${k}" data-id="${esc(id||'')}"><h3 style="margin-top:0">${id?'Ubah':'Tambah'} ${e.n.toLowerCase()}</h3>${fs}${k==='log'?photoBox():''}<p class="err" id="err"></p><div class="ft"><button type="button" data-act="close">Batal</button><button class="p">Simpan</button></div></form>`);if(k==='log')thumbsForm()}
+showM(`<form id="f" data-k="${k}" data-id="${esc(id||'')}"><h3 style="margin-top:0">${id?'Ubah':'Tambah'} ${e.n.toLowerCase()}</h3>${fs}${(k==='log'||k==='tugas')?photoBox(k):''}<p class="err" id="err"></p><div class="ft"><button type="button" data-act="close">Batal</button><button class="p">Simpan</button></div></form>`);if(k==='log'||k==='tugas')thumbsForm()}
 function nextId(k,pre){const n=Math.max(0,...S[k].map(x=>parseInt(String(x.id).replace(/\D/g,''))||0))+1;return pre+String(n).padStart(3,'0')}
 function submitForm(f){const k=f.dataset.k,id=f.dataset.id,e=E[k],fd2=new FormData(f),o={};
 for(const[key,,ty]of e.f){let v=(fd2.get(key)||'').toString().trim();
@@ -225,7 +232,7 @@ if(ty==='n'||ty==='p'){if(v!==''){v=+v;if(!isFinite(v)||v<0){return err('Isi ang
 if(e.req.includes(key)&&v===''){return err('Lengkapi kolom bertanda *.')}o[key]=v}
 if(o.jml!==undefined&&!(o.jml>0))return err('Jumlah harus lebih dari 0.');
 if(id){Object.assign(S[k].find(x=>x.id===id),o)}else{o.id=e.pre?nextId(k,e.pre):'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);S[k].push(o)}
-if(k==='log'){const rec=id?S[k].find(x=>x.id===id):o;rec.fotos=pf.slice();pfOrig.filter(x=>!pf.includes(x)).forEach(delPh1)}pfNew=[];save();closeM();render();toast('Tersimpan.')}
+if(k==='log'||k==='tugas'){const rec=id?S[k].find(x=>x.id===id):o;rec.fotos=pf.slice();rec.fm=Object.fromEntries(pf.filter(x=>pfm[x]).map(x=>[x,pfm[x]]));pfOrig.filter(x=>!pf.includes(x)).forEach(delPh1)}pfNew=[];save();closeM();render();toast('Tersimpan.')}
 function err(m){$('#err').textContent=m}
 function showM(h){$('#modal').innerHTML=`<div class="ov"><div class="dlg" role="dialog" aria-modal="true">${h}</div></div>`;const i=$('#modal input,#modal select');if(i)i.focus()}
 function closeM(){$('#modal').innerHTML='';pend=null;pfNew.forEach(delPh1);pfNew=[]}
@@ -234,7 +241,7 @@ function askDel(k,id){const r=S[k].find(x=>x.id===id);if(!r)return;let n=0;
 if(k==='proj')n=S.tugas.filter(t=>t.pid===id).length+S.trx.filter(t=>t.pid===id).length;
 if(k==='piu')n=S.bayar.filter(t=>t.pid===id).length+S.log.filter(t=>t.pid===id).length;
 ask('Hapus “'+esc(r.nama||r.ket||r.tgl||id)+'”?'+(n?' '+n+' data terkait (tugas/transaksi/pembayaran/log) ikut terhapus.':''),()=>{
-if(k==='log')delPh(r);if(k==='piu')S.log.filter(t=>t.pid===id).forEach(delPh);
+if(k==='log'||k==='tugas')delPh(r);if(k==='piu')S.log.filter(t=>t.pid===id).forEach(delPh);if(k==='proj')S.tugas.filter(t=>t.pid===id).forEach(delPh);
 S[k]=S[k].filter(x=>x.id!==id);
 if(k==='proj'){S.tugas=S.tugas.filter(t=>t.pid!==id);S.trx=S.trx.filter(t=>t.pid!==id)}
 if(k==='piu'){S.bayar=S.bayar.filter(t=>t.pid!==id);S.log=S.log.filter(t=>t.pid!==id)}
@@ -300,7 +307,7 @@ function lapP(){return lapView('lp','proj','Laporan proyek')}
 function lapQ(){return lapView('lq','piu','Laporan penagihan piutang')}
 /* data & panduan */
 function data(){return`<h2>Data & panduan</h2><p class="sub">Data tersimpan otomatis di browser ini (privat, hanya untuk Anda).</p>
-<div class="bar-top noprint"><button class="p" data-act="export">Ekspor cadangan (JSON)</button><button data-act="xall">Ekspor semua ke Excel</button><button data-act="import">Impor cadangan</button><input type="file" id="file" accept=".json,application/json" hidden><button data-act="sample">Muat data contoh</button><button data-act="clear">Kosongkan semua data</button></div>
+<div class="bar-top noprint"><button data-act="pwa">Pasang aplikasi</button><button class="p" data-act="export">Ekspor cadangan (JSON)</button><button data-act="xall">Ekspor semua ke Excel</button><button data-act="import">Impor cadangan</button><input type="file" id="file" accept=".json,application/json" hidden><button data-act="sample">Muat data contoh</button><button data-act="clear">Kosongkan semua data</button></div>
 <div class="note"><b>Pindah perangkat:</b> data tersimpan di browser perangkat ini. Di perangkat lama klik Ekspor cadangan (JSON) dan simpan berkasnya di OneDrive; di perangkat baru buka aplikasi ini lalu klik Impor cadangan. Ekspor setiap selesai input penting, karena menghapus data browser akan menghilangkan data.</div>
 <h3>Sinkron ke GitHub</h3><div class="note"><b>Gunakan repositori PRIVAT khusus data</b> (bukan repositori publik tempat aplikasi ini berada), karena isinya data keuangan.<br>1) Buat repositori privat baru, misalnya <i>pelacak-data</i>, dan centang <i>Add a README file</i> agar tidak kosong.<br>2) GitHub → Settings → Developer settings → Fine-grained tokens → buat token dengan <i>Only select repositories</i> (pilih repositori itu) dan izin <i>Contents: Read and write</i>.<br>3) Isi form di bawah lalu klik Simpan &amp; sinkron. Token hanya disimpan di browser ini.</div>
 <div class="note" style="display:grid;gap:8px;max-width:440px"><label>Pemilik (username / organisasi)<input id="ghO" value="${esc(GH&&GH.o)}" autocomplete="off"></label><label>Nama repositori data<input id="ghR" value="${esc(GH&&GH.r)}" autocomplete="off"></label><label>Branch<input id="ghB" value="${esc((GH&&GH.b)||'main')}"></label><label>Nama berkas data<input id="ghP" value="${esc((GH&&GH.p)||'pk-data.json')}"></label><label>Token ${GH&&GH.t?'(tersimpan; kosongkan bila tidak diganti)':''}<input id="ghT" type="password" autocomplete="off" placeholder="github_pat_..."></label>
@@ -324,10 +331,15 @@ const o=JSON.parse(ub64(f.content)),rts=+o.ts||0,l=lts();
 if(rts>l||mode===2){S=norm(o.data);try{LS.setItem(KEY,JSON.stringify(S));LS.setItem('pk_ts',String(rts))}catch(e){}render();setSt('ok');toast('Data terbaru dari GitHub dimuat.')}
 else if(l>rts){await ghPush(true)}else setSt('ok')}catch(e){setSt('err');toast('GitHub: '+e.message)}}
 async function ghPhotosUp(){let up=[];try{up=JSON.parse(LS.getItem('pk_phup')||'[]')}catch(e){}let ch=0;
-for(const l of S.log)for(const id of l.fotos||[]){if(up.includes(id))continue;let d=PC[id];if(!d){try{d=await phGet(id)}catch(e){}}if(!d)continue;
+for(const l of S.log.concat(S.tugas))for(const id of l.fotos||[]){if(up.includes(id))continue;let d=PC[id];if(!d){try{d=await phGet(id)}catch(e){}}if(!d)continue;
 try{await ghReq(ghD()+'/'+id+'.txt',{method:'PUT',body:JSON.stringify({message:'Foto bukti',content:b64(d),branch:GH.b||'main'})})}catch(e){if(e.status!==422)throw e}up.push(id);ch=1}
 if(ch)LS.setItem('pk_phup',JSON.stringify(up))}
-async function ghPhoto(id){if(!ghOn())return null;try{const f=await ghReq(ghD()+'/'+id+'.txt');if(!f||f.encoding!=='base64')return null;const d=ub64(f.content);try{await phPut(id,d)}catch(e){}return d}catch(e){return null}}
+async function ghPhoto(id){if(!ghOn())return null;try{const r=await fetch('https://api.github.com/repos/'+encodeURIComponent(GH.o)+'/'+encodeURIComponent(GH.r)+'/contents/'+ghD().split('/').map(encodeURIComponent).join('/')+'/'+encodeURIComponent(id)+'.txt?ref='+encodeURIComponent(GH.b||'main'),{headers:{Authorization:'Bearer '+GH.t,Accept:'application/vnd.github.raw+json','X-GitHub-Api-Version':'2022-11-28'}});if(!r.ok)return null;const d=ub64(await r.text());try{await phPut(id,d)}catch(e){}return d}catch(e){return null}}
+async function openDoc(id,n){let d=PC[id];if(!d){try{d=await phGet(id)}catch(e){}}if(!d&&ghOn())d=await ghPhoto(id);if(!d){toast('Lampiran tidak ditemukan di perangkat ini.');return}
+const m=d.match(/^data:([^;,]*)/),b=atob(d.split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);await DL.save({filename:n||'lampiran',data:new Blob([u],{type:m&&m[1]||'application/octet-stream'})})}
+let IP=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();IP=e});
+if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+async function pwaInst(){if(window.matchMedia&&matchMedia('(display-mode: standalone)').matches){toast('Aplikasi sudah terpasang.');return}if(IP){IP.prompt();try{await IP.userChoice}catch(e){}IP=null}else toast('Buka menu browser (⋮) lalu pilih “Instal aplikasi”. Bila hanya ada “Tambahkan ke layar utama”, pastikan semua berkas PWA sudah diunggah ke repositori, lalu muat ulang halaman.')}
 async function ghPush(force){if(!ghOn())return;if(ghBusy){ghAgain=true;return}ghBusy=true;setSt('wait');
 try{await ghPhotosUp();const ts=force?Date.now():(lts()||Date.now()),body=b64(JSON.stringify({ts,data:S}));
 const put=()=>ghReq(ghP(),{method:'PUT',body:JSON.stringify(Object.assign({message:'Pelacak: simpan data',content:body,branch:GH.b||'main'},ghSha?{sha:ghSha}:{}))});
@@ -376,12 +388,12 @@ async function expAll(){if(!DL||!window.XLSX){toast(DL?'Pustaka Excel belum term
 try{const wb=XLSX.utils.book_new();for(const k in E){const e=E[k],rows=S[k].map(r=>e.f.map(([key,,ty])=>ty[0]==='s'?nm(ty.slice(2),r[key]):(r[key]==null||r[key]===''?'':(ty==='n'||ty==='p'?+r[key]:r[key]))));
 XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([e.f.map(f=>f[1]),...rows]),e.n.slice(0,31))}
 await DL.save({filename:'data-pelacak-proyek.xlsx',data:XLSX.write(wb,{bookType:'xlsx',type:'array'})});toast('Excel disimpan.')}catch(e){xerr(e)}}
-async function expJ(){if(!DL){toast('Ekspor tidak tersedia di tampilan ini.');return}try{const fo={};for(const l of S.log)for(const i of l.fotos||[])try{fo[i]=await phGet(i)}catch(x){}await DL.save({filename:'cadangan-pelacak-proyek.json',data:JSON.stringify({...S,_foto:fo})});toast('Cadangan disimpan.')}catch(e){if(!e||e.code!=='declined')toast('Gagal menyimpan: '+((e&&(e.message||e.code))||'tidak diketahui'))}}
+async function expJ(){if(!DL){toast('Ekspor tidak tersedia di tampilan ini.');return}try{const fo={};for(const l of S.log.concat(S.tugas))for(const i of l.fotos||[])try{fo[i]=await phGet(i)}catch(x){}await DL.save({filename:'cadangan-pelacak-proyek.json',data:JSON.stringify({...S,_foto:fo})});toast('Cadangan disimpan.')}catch(e){if(!e||e.code!=='declined')toast('Gagal menyimpan: '+((e&&(e.message||e.code))||'tidak diketahui'))}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,k=b.dataset.k,id=b.dataset.id;
-if(a==='add')openForm(k);else if(a==='pcam')$('#pc').click();else if(a==='pupl')$('#pu').click();else if(a==='rmph')rmPh(id);else if(a==='view')viewPh(id);else if(a==='edit')openForm(k,id);else if(a==='del')askDel(k,id);else if(a==='close')closeM();
-else if(a==='yes'){const f=pend;closeM();if(f)f()}else if(a==='export')expJ();else if(a==='pdf'||a==='xls')expRep(k,a);else if(a==='xall')expAll();else if(a==='theme')cycleTheme();else if(a==='print'){refreshFoot('Dicetak');window.print()}else if(a==='ghsave')ghSave();else if(a==='ghpull')ask('Ganti data di perangkat ini dengan data dari GitHub?',()=>ghPull(2));else if(a==='ghpush')ask('Timpa data di GitHub dengan data perangkat ini?',()=>ghPush(true));else if(a==='ghoff')ask('Putuskan sinkron GitHub dan hapus token dari browser ini?',ghOff);else if(a==='import')$('#file').click();
-else if(a==='sample')ask('Ganti semua data dengan data contoh?',()=>{S.log.forEach(delPh);S=sample();save();render();toast('Data contoh dimuat.')});
-else if(a==='clear')ask('Hapus SEMUA data? Tindakan ini tidak dapat dibatalkan. Ekspor cadangan dulu bila perlu.',()=>{S.log.forEach(delPh);S=EMPTY();save();render();toast('Semua data dikosongkan.')})});
+if(a==='add')openForm(k);else if(a==='pcam')$('#pc').click();else if(a==='pupl')$('#pu').click();else if(a==='rmph')rmPh(id);else if(a==='view')viewPh(id);else if(a==='doc')openDoc(id,b.dataset.n);else if(a==='edit')openForm(k,id);else if(a==='del')askDel(k,id);else if(a==='close')closeM();
+else if(a==='yes'){const f=pend;closeM();if(f)f()}else if(a==='export')expJ();else if(a==='pdf'||a==='xls')expRep(k,a);else if(a==='xall')expAll();else if(a==='theme')cycleTheme();else if(a==='pwa')pwaInst();else if(a==='print'){refreshFoot('Dicetak');window.print()}else if(a==='ghsave')ghSave();else if(a==='ghpull')ask('Ganti data di perangkat ini dengan data dari GitHub?',()=>ghPull(2));else if(a==='ghpush')ask('Timpa data di GitHub dengan data perangkat ini?',()=>ghPush(true));else if(a==='ghoff')ask('Putuskan sinkron GitHub dan hapus token dari browser ini?',ghOff);else if(a==='import')$('#file').click();
+else if(a==='sample')ask('Ganti semua data dengan data contoh?',()=>{S.log.concat(S.tugas).forEach(delPh);S=sample();save();render();toast('Data contoh dimuat.')});
+else if(a==='clear')ask('Hapus SEMUA data? Tindakan ini tidak dapat dibatalkan. Ekspor cadangan dulu bila perlu.',()=>{S.log.concat(S.tugas).forEach(delPh);S=EMPTY();save();render();toast('Semua data dikosongkan.')})});
 document.addEventListener('submit',e=>{if(e.target.id==='f'){e.preventDefault();submitForm(e.target)}});
 document.addEventListener('change',e=>{const t=e.target;
 if(t.dataset.flt!==undefined){flt[t.dataset.flt]=t.value;render()}else if(t.dataset.mode){repMode=t.value;render()}else if(t.dataset.sel){sel[t.dataset.sel]=t.value;render()}else if(t.id==='yr'){yr=+t.value;render()}
